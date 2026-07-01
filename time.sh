@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Teal Dulcet
+# Copyright © Teal Dulcet
 # Benchmarking tool
 # Adapted from hyperfine: https://github.com/sharkdp/hyperfine
 # Run: ./time.sh [OPTIONS] <command(s)>...
@@ -252,7 +252,7 @@ decimal_point=$(locale decimal_point)
 COMMANDS+=("$@")
 
 if [[ -n $INTERACTIVE ]]; then
-	if ! [ -t 1 ]; then
+	if ! [[ -t 1 ]]; then
 		INTERACTIVE=''
 	fi
 fi
@@ -268,6 +268,8 @@ warning() {
 	printf "${YELLOW}Warning${RESET_ALL}: %s\n\n" "$1"
 }
 
+BLOCKS=("" "▏" "▎" "▍" "▌" "▋" "▊" "▉")
+
 # Progress bar
 # Adapted from: https://github.com/dylanaraps/pure-bash-bible#progress-bars
 # bar <progress percentage (0-100)> [label] [color]
@@ -280,14 +282,14 @@ bar() {
 	else
 		text=$2
 	fi
-	((length = 33 + ${#2} - ${#text}))
+	length=$((33 + ${#2} - ${#text}))
 
 	printf '\e]9;4;1;%.0f\e\\' "${1/./$decimal_point}"
 
 	if [[ -z $UNICODE ]]; then
 		label="$(printf "%.1f" "${1/./$decimal_point}")%"
 		abar_length=${bar_length:-$((WIDTH < 43 ? 10 : WIDTH - 36))}
-		# ((usage=$1 * abar_length / 100))
+		# usage=$(($1 * abar_length / 100))
 		usage=$(echo "$1 $abar_length" | awk '{ printf "%d", $1 * $2 / 100 }')
 
 		# Create the bar with spaces.
@@ -311,8 +313,7 @@ bar() {
 		printf -v prog "%$((usage / 8))s"
 		printf -v total "%$(((abar_length - usage) / 8))s"
 
-		blocks=("" "▏" "▎" "▍" "▌" "▋" "▊" "▉")
-		printf "\e[K%-*s %s [${3}${prog// /█}${blocks[usage % 8]}${3:+${RESET_ALL}}${total}]\r" "$length" "${2}" "${label}"
+		printf "\e[K%-*s %s [${3}${prog// /█}${BLOCKS[usage % 8]}${3:+${RESET_ALL}}${total}]\r" "$length" "${2}" "${label}"
 	fi
 }
 
@@ -403,14 +404,14 @@ conclude() {
 }
 
 # Run command
-# bench <commands index>
+# bench <commands index> <iteration>
 bench() {
 	local array
 
 	prepare "$i"
 
 	{ output=$(
-		TIMEFORMAT='%R %U %S'
+		TIMEFORMAT='%6R %6U %6S'
 		{ time run "${COMMANDS[$1]}"; } 2>&1
 	); } 3>&1 4>&2
 	E=$?
@@ -419,7 +420,7 @@ bench() {
 			if [[ -n $INTERACTIVE ]]; then
 				printf '\e]9;4;2;\e\\\e[K'
 			fi
-			error "Command terminated with non-zero exit code $E in benchmark iteration $i. Use the '-i' ignore-failure option if you want to ignore this. Alternatively, use the '-o' output option to debug what went wrong. Output: $(echo "$output" | head -n -1)"
+			error "Command terminated with non-zero exit code $E in benchmark iteration $2. Use the '-i' ignore-failure option if you want to ignore this. Alternatively, use the '-o' output option to debug what went wrong. Output: $(echo "$output" | head -n -1)"
 		fi
 		((++ERRORS))
 	fi
@@ -603,7 +604,7 @@ for i in "${!COMMANDS[@]}"; do
 		bar 0 "Initial time measurement"
 	fi
 
-	bench "$i"
+	bench "$i" 0
 
 	runs=$(echo "$MINTIME ${ELAPSED[0]}" | awk '{ printf "%d", $1 / $2 }')
 
@@ -621,7 +622,7 @@ for i in "${!COMMANDS[@]}"; do
 	fi
 
 	for ((j = 1; j < RUNS; ++j)); do
-		bench "$i"
+		bench "$i" "$j"
 
 		((k = j + 1))
 		if [[ -n $INTERACTIVE ]] && [[ $RUNS -le 20 || $((k % (RUNS / MIN))) -eq 0 || $k -eq $RUNS ]]; then
@@ -728,12 +729,6 @@ for i in "${!COMMANDS[@]}"; do
 	fi
 	# printf '%s\n' "${scores[@]}"
 done
-
-if [[ -n $JSON ]]; then
-	echo '
-  ]
-}' >>"$JSON"
-fi
 
 if [[ ${#MEAN[*]} -gt 1 ]]; then
 	MIN=${MEAN[0]}
