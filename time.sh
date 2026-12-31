@@ -748,7 +748,7 @@ if [[ ${#MEAN[*]} -gt 1 ]]; then
 
 	echo -e "${BOLD}Summary${RESET_ALL}"
 	if [[ $MIN == 0 ]]; then
-		echo "  Cannot compare speeds because the fastest command's mean time is zero."
+		echo "  Cannot compare speeds because at least one command's mean execution time is below the timer's resolution."
 		exit 0
 	fi
 
