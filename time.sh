@@ -606,7 +606,8 @@ for i in "${!COMMANDS[@]}"; do
 
 	bench "$i" 0
 
-	runs=$(echo "$MINTIME ${ELAPSED[0]}" | awk '{ printf "%d", $1 / $2 }')
+	# Keep the minimum run count if the first measurement is below timer resolution.
+	runs=$(echo "$MINTIME ${ELAPSED[0]}" | awk '{ printf "%d", ($2 > 0 ? $1 / $2 : 0) }')
 
 	if [[ $runs -gt $MINRUNS ]]; then
 		if [[ -n $MAXRUNS && $runs -gt $MAXRUNS ]]; then
@@ -657,14 +658,19 @@ for i in "${!COMMANDS[@]}"; do
 	systemmean=$(mean "${SYSTEM[@]}")
 
 	# CPU used
-	cpu=$(echo "$amean $usermean $systemmean" | awk '{ printf "%.15g\n", ($2 + $3) / $1 * 100 }')
+	if [[ $amean == 0 ]]; then
+		cpu=N/A
+	else
+		cpu=$(echo "$amean $usermean $systemmean" | awk '{ printf "%.15g\n", ($2 + $3) / $1 * 100 }')
+		printf -v cpu "%'.1f%%" "${cpu/./$decimal_point}"
+	fi
 
 	if [[ -z $UNICODE ]]; then
 		printf "  Time (${GREEN}${BOLD}mean${RESET_ALL} +- ${GREEN}${DIM}std dev${RESET_ALL}):          ${GREEN}${BOLD}%'7.4fs${RESET_ALL} +- ${GREEN}${DIM}%'7.4fs${RESET_ALL}             [User: ${BLUE}%'.4fs${RESET_ALL}, System: ${BLUE}%'.4fs${RESET_ALL}]\n" "${amean/./$decimal_point}" "${stddiv/./$decimal_point}" "${usermean/./$decimal_point}" "${systemmean/./$decimal_point}"
-		printf "  Range (${CYAN}min${RESET_ALL} ... ${GREEN}median${RESET_ALL} ... ${MAGENTA}max${RESET_ALL}):  ${CYAN}%'6.3fs${RESET_ALL} ... ${GREEN}%'6.3fs${RESET_ALL} ... ${MAGENTA}%'6.3fs${RESET_ALL}   CPU: %'5.1f%%, ${DIM}%'d runs${RESET_ALL}\n" "${min/./$decimal_point}" "${amedian/./$decimal_point}" "${max/./$decimal_point}" "${cpu/./$decimal_point}" "$RUNS"
+		printf "  Range (${CYAN}min${RESET_ALL} ... ${GREEN}median${RESET_ALL} ... ${MAGENTA}max${RESET_ALL}):  ${CYAN}%'6.3fs${RESET_ALL} ... ${GREEN}%'6.3fs${RESET_ALL} ... ${MAGENTA}%'6.3fs${RESET_ALL}   CPU: %6s, ${DIM}%'d runs${RESET_ALL}\n" "${min/./$decimal_point}" "${amedian/./$decimal_point}" "${max/./$decimal_point}" "$cpu" "$RUNS"
 	else
 		printf "  Time (${GREEN}${BOLD}mean${RESET_ALL} ± ${GREEN}${DIM}σ std dev${RESET_ALL}):     ${GREEN}${BOLD}%'7.4fs${RESET_ALL} ± ${GREEN}${DIM}%'7.4fs${RESET_ALL}          [User: ${BLUE}%'.4fs${RESET_ALL}, System: ${BLUE}%'.4fs${RESET_ALL}]\n" "${amean/./$decimal_point}" "${stddiv/./$decimal_point}" "${usermean/./$decimal_point}" "${systemmean/./$decimal_point}"
-		printf "  Range (${CYAN}min${RESET_ALL} … ${GREEN}median${RESET_ALL} … ${MAGENTA}max${RESET_ALL}):  ${CYAN}%'6.3fs${RESET_ALL} … ${GREEN}%'6.3fs${RESET_ALL} … ${MAGENTA}%'6.3fs${RESET_ALL}   CPU: %'5.1f%%, ${DIM}%'d runs${RESET_ALL}\n" "${min/./$decimal_point}" "${amedian/./$decimal_point}" "${max/./$decimal_point}" "${cpu/./$decimal_point}" "$RUNS"
+		printf "  Range (${CYAN}min${RESET_ALL} … ${GREEN}median${RESET_ALL} … ${MAGENTA}max${RESET_ALL}):  ${CYAN}%'6.3fs${RESET_ALL} … ${GREEN}%'6.3fs${RESET_ALL} … ${MAGENTA}%'6.3fs${RESET_ALL}   CPU: %6s, ${DIM}%'d runs${RESET_ALL}\n" "${min/./$decimal_point}" "${amedian/./$decimal_point}" "${max/./$decimal_point}" "$cpu" "$RUNS"
 	fi
 
 	if [[ -n $CSV ]]; then
@@ -741,6 +747,11 @@ if [[ ${#MEAN[*]} -gt 1 ]]; then
 	done
 
 	echo -e "${BOLD}Summary${RESET_ALL}"
+	if [[ $MIN == 0 ]]; then
+		echo "  Cannot compare speeds because at least one command's mean execution time is below the timer's resolution."
+		exit 0
+	fi
+
 	if [[ -z $UNICODE ]]; then
 		printf "  #%'d '${CYAN}%s${RESET_ALL}' ran\n" $((fastest + 1)) "${NAMES[fastest]}"
 	else
