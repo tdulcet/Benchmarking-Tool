@@ -351,7 +351,22 @@ modified_zscores() {
 	x_median=$(median "$@")
 	deviations=($(printf '%s\n' "$@" | awk 'function abs(x) { return x<0 ? -x : x } { printf "%.15g\n", abs($1 - '"$x_median"') }'))
 	mad=$(median "${deviations[@]}")
-	printf '%s\n' "$@" | awk 'BEGIN { mad='"$mad"'; if(mad==0) mad=10^-308 } { printf "%.15g\n", ($1 - '"$x_median"') / mad }'
+	printf '%s\n' "$@" | awk -v x_median="$x_median" -v mad="$mad" 'BEGIN { max_dec = 0 } {
+		vals[NR] = $1
+		if (mad == 0 && index($1, ".") > 0) {
+			s = $1
+			sub(/^[^.]*\./, "", s)
+			if (length(s) > max_dec) max_dec = length(s)
+		}
+	} END {
+		if (mad == 0) {
+			mad = (10 ^ -max_dec) / 4
+			if (mad == 0) mad = 10 ^ -308
+		}
+		for (i = 1; i <= NR; ++i) {
+			printf "%.15g\n", (vals[i] - x_median) / mad
+		}
+	}'
 }
 
 # Run command
